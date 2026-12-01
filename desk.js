@@ -2,10 +2,10 @@
 // 这个文件只有程序，不含任何讲稿；讲稿、配音都在私有仓库里，登录后才取得到。纯函数在 core.js。
 import {
   STAGES, STAGE_HINT, STATE_NAME, ago, b64, domainOf, domainsOf, draftKey, encPath, firstStop, isStale, lockOf, makeHash, makeResult, nextRow, normRepo,
-  openCount, parseHash, parseTree, payloadOk, resultToShow, rows, stateOfResult, summary,
-} from './core.js?v=20261120b';
+  openCount, parseHash, parseTree, payloadOk, resultToShow, rows, sharedPath, stateOfResult, summary,
+} from './core.js?v=20261201a';
 
-const APP = '2026-11-20';
+const APP = '2026-12-01';
 const API = 'https://api.github.com';
 const $ = (id) => document.getElementById(id);
 const S = { repo: '', token: '', login: '', branch: 'main', canPush: false, isPrivate: true, tree: null, desk: null, domain: '', stage: '', mineOnly: false,
@@ -449,12 +449,29 @@ async function showSubmitted(win) {
   $('taskmsg').textContent = `下面是${name}${ago(res.at)}交的` + (mine && !imported ? '' : '，只能看') + tail;
 }
 
-// 框里的页面发来的消息：ready（页面起来了：有草稿就发回去填上，没有草稿但有人交过就填交上去的那份）、draft（填的内容变了：存在这台电脑上）、submit（点了提交：写进私有仓库）
+/** 各页共用的文件（仓库 shared/ 下，比如听评页的风格样张：只存一份，不是每页各嵌一份）。按文件指纹记着，同一份不重复取；仓库里没有回 '' */
+const sharedCache = {};
+async function sharedText(name) {
+  const path = sharedPath(name);
+  const sha = path ? S.tree.sha[path] : '';
+  if (!sha) return '';
+  if (!sharedCache[path] || sharedCache[path].sha !== sha) sharedCache[path] = { sha, text: await getText(path) };
+  return sharedCache[path].text;
+}
+
+// 框里的页面发来的消息：ready（页面起来了：有草稿就发回去填上，没有草稿但有人交过就填交上去的那份）、draft（填的内容变了：存在这台电脑上）、submit（点了提交：写进私有仓库）、
+// asset（页面要一份各页共用的文件：取来发回去，没有就回空的）
 window.addEventListener('message', async (ev) => {
   const frame = $('frame');
   if (!S.current || ev.source !== frame.contentWindow) return;
   const d = ev.data || {};
   const { stage, pid } = S.current;
+  if (d.desk === 'asset') {
+    let text = '';
+    try { text = await sharedText(d.name); } catch { /* 取不到就当没有：页面照样能用，只是没有图 */ }
+    if (ev.source === $('frame').contentWindow) ev.source.postMessage({ desk: 'asset', name: d.name, text }, '*');
+    return;
+  }
   if (d.desk === 'ready') {
     const dr = drafts.get(stage, pid);
     if (dr && dr.pageSha === S.current.pageSha && dr.state) {

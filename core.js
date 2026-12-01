@@ -6,7 +6,7 @@ export const STAGES = { pick: '三选一', edit: '细改', listen: '听评' };
 export const STAGE_HINT = {
   pick: '三版盲挑：选总体用哪版，哪段想用别版就点那一栏，想改字当场改',
   edit: '配音之前对着整篇文字改：点哪句改哪句，改定了才去配音',
-  listen: '对着配音听：有没有念错、停顿不对，最后的微调',
+  listen: '对着配音听：有没有念错、停顿不对，最后的微调；画面风格默认「自由发挥」，想固定用某一种再点',
 };
 export const STALE_HOURS = 12; // 认领超过这么久没交，别人可以直接接手
 export const NO_DOMAIN = '其他';
@@ -226,6 +226,12 @@ export function stateOfResult(stage, result, pageSha) {
   if (result.state) return { state: result.state, why: '' };
   if (stage === 'pick') return { state: pickStateFromPayload(result.payload), why: '' };
   return { state: null, why: 'old' };
+}
+
+/** 各页共用的文件在仓库里的路径（12-01：听评页的风格样张只存一份，在 shared/ 下，页面向外壳要）。只认 shared/ 下单层的普通文件名，别的回 '' */
+export function sharedPath(name) {
+  const n = String(name || '');
+  return /^\w[\w.-]*$/.test(n) ? `shared/${n}` : '';
 }
 
 /** 页面交上来的是不是这一集这一阶段的 */
