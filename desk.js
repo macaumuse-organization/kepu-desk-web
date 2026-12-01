@@ -3,7 +3,7 @@
 import {
   STAGES, STAGE_HINT, STATE_NAME, ago, b64, domainOf, domainsOf, draftKey, encPath, firstStop, isStale, lockOf, makeHash, makeResult, nextRow, normRepo,
   openCount, parseHash, parseTree, payloadOk, resultToShow, rows, sharedPath, stateOfResult, summary,
-} from './core.js?v=20261201a';
+} from './core.js?v=20261201b';
 
 const APP = '2026-12-01';
 const API = 'https://api.github.com';

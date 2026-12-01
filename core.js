@@ -4,7 +4,7 @@
 // 顺序就是流程（11-12 用户定）：挑版本（哪段想改当场改）→ 配音前对着文字细改 → 配音 → 听评
 export const STAGES = { pick: '三选一', edit: '细改', listen: '听评' };
 export const STAGE_HINT = {
-  pick: '三版盲挑：选总体用哪版，哪段想用别版就点那一栏，想改字当场改',
+  pick: '三版并排，每一栏顶上写着是哪一版：每一段点那一栏的「用这版」，想改字当场改',
   edit: '配音之前对着整篇文字改：点哪句改哪句，改定了才去配音',
   listen: '对着配音听：有没有念错、停顿不对，最后的微调；画面风格默认「自由发挥」，想固定用某一种再点',
 };
@@ -218,7 +218,7 @@ export function pickStateFromPayload(p) {
   return { v, x: null };
 }
 
-/** 一份提交 → 能发回页面填上的 state。回 { state, why }：why 空 = 能填；'page' = 页面在提交之后换过（甲乙丙的顺序可能变了，填上去会张冠李戴，不填）；
+/** 一份提交 → 能发回页面填上的 state。回 { state, why }：why 空 = 能填；'page' = 页面在提交之后换过（里面的稿、各版的对应关系可能变了，填上去会张冠李戴，不填）；
  *  'old' = 旧版网页交的、没存 state，细改 / 听评反推不了；'empty' = 这一份读不出东西。 */
 export function stateOfResult(stage, result, pageSha) {
   if (!result || !result.payload) return { state: null, why: 'empty' };
