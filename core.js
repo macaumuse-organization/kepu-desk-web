@@ -11,9 +11,9 @@ export const STAGE_HINT = {
 export const STALE_HOURS = 12; // 认领超过这么久没交，别人可以直接接手
 export const NO_DOMAIN = '其他';
 
-/** git/trees?recursive=1 的 tree 数组 → { tasks, claims, results, imported, sha }（每样按阶段 → 片子） */
+/** git/trees?recursive=1 的 tree 数组 → { tasks, claims, results, imported, texts, sha }（前四样按阶段 → 片子；texts：三选一各小集的文字版 tasks/pick/<片子>/text.json，片子 → 路径） */
 export function parseTree(entries) {
-  const t = { tasks: {}, claims: {}, results: {}, imported: {}, sha: {} };
+  const t = { tasks: {}, claims: {}, results: {}, imported: {}, texts: {}, sha: {} };
   for (const st of Object.keys(STAGES)) {
     t.tasks[st] = {};
     t.claims[st] = {};
@@ -26,6 +26,7 @@ export function parseTree(entries) {
     const p = e.path.split('/');
     if (!STAGES[p[1]]) continue;
     if (p[0] === 'tasks' && p.length === 4 && p[3] === 'page.html') t.tasks[p[1]][p[2]] = { page: e.path, pageSha: e.sha, metaSha: '' };
+    else if (p[0] === 'tasks' && p[1] === 'pick' && p.length === 4 && p[3] === 'text.json') t.texts[p[2]] = e.path;
     else if (p[0] === 'claims' && p.length === 3 && p[2].endsWith('.json')) t.claims[p[1]][p[2].slice(0, -5)] = e.path;
     else if (p[0] === 'results' && p.length === 4 && p[3].endsWith('.json')) (t.results[p[1]][p[2]] = t.results[p[1]][p[2]] || []).push(p[3].slice(0, -5));
     else if (p[0] === 'imported' && p.length === 3 && p[2].endsWith('.json')) t.imported[p[1]][p[2].slice(0, -5)] = e.path;
@@ -237,4 +238,108 @@ export function sharedPath(name) {
 /** 页面交上来的是不是这一集这一阶段的 */
 export function payloadOk(stage, pid, msg) {
   return !!(msg && msg.desk === 'submit' && msg.stage === stage && msg.payload && msg.payload.project === pid);
+}
+
+// ---------------------------------------------------------------- 下载文案（12-07 用户：勾几集，把讲稿原文和几版文案下载成一个 MD，和之前整理的抽样文件一个样）
+
+/** 「下载文案」的勾选清单：三选一台上的小集按领域 → 讲稿编号分组，一个编号算一集（上中下几小集一起下）。
+ *  回 [{ domain, eps: [{ key, episode, title, writer, pids, missing }] }]：领域按 order 排，编号按名字排，小集按上中下；
+ *  writer = 这一集几个小集的写手（desk.json 里记的，去重）；missing = 还没有文字版的小集数（有的话这一集下不了） */
+export function dlGroups(tree, desk, order = []) {
+  const eps = (desk && desk.episodes) || {};
+  const pids = Object.keys((tree && tree.tasks.pick) || {});
+  pids.sort((a, b) => cmp(sortKey(a, eps[a]), sortKey(b, eps[b])));
+  const by = {};
+  for (const pid of pids) {
+    const ep = eps[pid] || {};
+    const d = ep.domain || NO_DOMAIN;
+    const e = String(ep.episode || pid);
+    const g = ((by[d] = by[d] || {})[e] = by[d][e] || { key: `${d}|${e}`, episode: e, title: ep.title || pid, writers: [], pids: [], missing: 0 });
+    g.pids.push(pid);
+    for (const w of String(ep.writer || '').split('、')) if (w && !g.writers.includes(w)) g.writers.push(w);
+    if (!(tree.texts || {})[pid]) g.missing++;
+  }
+  return domainsOf(pids.map((pid) => ({ ep: eps[pid] })), order).map((d) => ({
+    domain: d,
+    eps: Object.values(by[d] || {}).sort((a, b) => (a.episode < b.episode ? -1 : a.episode > b.episode ? 1 : 0))
+      .map(({ writers, ...g }) => ({ ...g, writer: writers.join('、') })),
+  }));
+}
+
+const PART_NAME = { 上: '上集', 中: '中集', 下: '下集' };
+const wan = (n) => Math.round(n / 1000) / 10;                     // 字数 → 「约几万字」
+const strip = (s) => String(s || '').replace(/^\s+|\s+$/g, '');
+
+/** 几个小集的文字版（tasks/pick/<片子>/text.json，pipeline/desk.py pick_text 出的，按要的次序排好）→ 一个 Markdown 文件的全文。
+ *  样子和 12-06 整理的抽样文件一样：开头说明 + 目录表；然后 领域 → 一集（写手、教授写的学习目标和术语）→ 每一小集先放讲稿原文（逐帧引用块），再接几版稿（一场一段）。
+ *  at = 下载的时间（写进说明里） */
+export function textsToMarkdown(texts, at = '') {
+  const doms = [];
+  for (const t of texts) {
+    let d = doms.find((x) => x.domain === t.domain);
+    if (!d) doms.push((d = { domain: t.domain, eps: [] }));
+    let e = d.eps.find((x) => x.episode === t.episode);
+    if (!e) d.eps.push((e = { episode: t.episode, title: t.title, subs: [] }));
+    e.subs.push(t);
+  }
+  const st = { subs: 0, drafts: 0, draftChars: 0, origChars: 0, frames: 0 };
+  const writerOf = (e) => [...new Set(e.subs.flatMap((t) => String(t.writer || '').split('、')).filter(Boolean))].join('、') || '不详';
+  const vers = [];                                                // 出现过的版本（说明里讲哪版是谁写的）
+  const md = [];
+  for (const d of doms) {
+    md.push(`\n# ${d.domain}\n`);
+    for (const e of d.eps) {
+      md.push(`\n## ${e.episode} ${e.title}\n`, `写手：${writerOf(e)}\n`);
+      const t0 = e.subs[0];
+      const req = [['学习目标', t0.goals], ['术语', t0.terms]].filter(([, v]) => strip(v));
+      if (req.length) md.push('教授给这一集写的要求：\n', ...req.map(([k, v]) => `- ${k}：${strip(v)}`), '');
+      for (const t of e.subs) {
+        st.subs++;
+        const fr = t.frames || [];
+        md.push(`\n${`### ${t.episode} ${PART_NAME[t.part] || t.part || ''}`.replace(/\s+$/, '')}（讲稿第 ${fr[0]}–${fr[1]} 帧）\n`, '#### 讲稿原文\n');
+        for (const f of t.lecture || []) {
+          st.frames++;
+          const block = [`**第 ${f.n} 帧 · ${f.title}**`, ''];
+          for (const p of String(f.narration || '').split(/\r\n|\r|\n/)) {
+            if (strip(p)) { block.push(strip(p), ''); st.origChars += [...strip(p)].length; }
+          }
+          if (f.points) block.push(`要点：${f.points}`, '');
+          if ((f.visuals || []).length) block.push(`画面提示：${f.visuals.join('；')}`, '');
+          for (const [a, b] of f.fixes || []) block.push(`（核实后稿子按这个写：「${a}」→「${b}」）`, '');
+          md.push(...block.join('\n').replace(/\s+$/, '').split('\n').map((l) => (strip(l) ? '> ' + l : '>')), '');
+        }
+        for (const v of t.versions || []) {
+          st.drafts++;
+          if (!vers.some((x) => x.name === v.name)) vers.push(v);
+          md.push(`\n#### ${v.name}\n`);
+          for (const [, lines] of v.scenes || []) {
+            const para = lines.join('');
+            st.draftChars += [...para].length;
+            md.push(para + '\n');
+          }
+        }
+      }
+    }
+  }
+  const byWriter = vers.filter((v) => v.kind === 'writer').map((v) => v.name);
+  const verLine = [byWriter.length ? `${byWriter.join('、')}是写手写的（每一集开头标了写手）` : '', ...vers.filter((v) => v.kind !== 'writer').map((v) => `${v.name}是 ${v.by}${v.kind === 'rewrite' ? '的' : '写的'}`)]
+    .filter(Boolean).join('；');
+  const nEp = doms.reduce((n, d) => n + d.eps.length, 0);
+  const head = [
+    '# 审稿台讲课视频文案（附讲稿原文）',
+    '',
+    `- 从审稿台「三选一」下载${at ? `，${at}` : ''}。共 ${nEp} 集、${st.subs} 小集。`,
+    '- 一集按讲稿编号算（如 AI-1-36），一个编号下面的上中下几小集都放进来。',
+    '- 每一小集先放「讲稿原文」：这一小集对着的那几帧，逐帧是帧标题、旁白原文、要点、画面提示（灰色引用块），和审稿台原文栏同一份，是教授的原稿；'
+      + '核实时更正过的地方在那一帧底下注一句稿子是按什么写的。后面接台上的几版稿，顺序和三选一页上一样，一场一段。',
+    '- 每一集开头列了教授给这一集写的学习目标和术语。',
+    ...(verLine ? [`- 版本：${verLine}。`] : []),
+    `- 合计 ${st.subs} 小集：讲稿原文 ${st.frames} 帧、约 ${wan(st.origChars)} 万字；稿 ${st.drafts} 份、约 ${wan(st.draftChars)} 万字。`,
+    '',
+    '| 领域 | 编号 | 题目 | 小集数 | 写手 |',
+    '|---|---|---|---|---|',
+    ...doms.flatMap((d) => d.eps.map((e) => `| ${d.domain} | ${e.episode} | ${e.title} | ${e.subs.length} | ${writerOf(e)} |`)),
+    '',
+  ];
+  return head.join('\n') + md.join('\n') + '\n';
 }

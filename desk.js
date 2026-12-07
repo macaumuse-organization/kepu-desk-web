@@ -1,15 +1,15 @@
 // 科普视频审稿台网页：登录（GitHub 口令）→ 先选领域、再选哪一步（三选一 / 细改 / 听评）→ 打开一集（页面在下面的框里）→ 提交写回私有仓库。
 // 这个文件只有程序，不含任何讲稿；讲稿、配音都在私有仓库里，登录后才取得到。纯函数在 core.js。
 import {
-  STAGES, STAGE_HINT, STATE_NAME, ago, b64, domainOf, domainsOf, draftKey, encPath, firstStop, isStale, lockOf, makeHash, makeResult, nextRow, normRepo,
-  openCount, parseHash, parseTree, payloadOk, resultToShow, rows, sharedPath, stateOfResult, summary,
-} from './core.js?v=20261201b';
+  STAGES, STAGE_HINT, STATE_NAME, ago, b64, dlGroups, domainOf, domainsOf, draftKey, encPath, firstStop, isStale, lockOf, makeHash, makeResult, nextRow, normRepo,
+  openCount, parseHash, parseTree, payloadOk, resultToShow, rows, sharedPath, stateOfResult, summary, textsToMarkdown,
+} from './core.js?v=20261207a';
 
-const APP = '2026-12-01';
+const APP = '2026-12-07';
 const API = 'https://api.github.com';
 const $ = (id) => document.getElementById(id);
 const S = { repo: '', token: '', login: '', branch: 'main', canPush: false, isPrivate: true, tree: null, desk: null, domain: '', stage: '', mineOnly: false,
-  claimInfo: {}, current: null, timer: 0, lastRefresh: 0 };
+  claimInfo: {}, current: null, timer: 0, lastRefresh: 0, dlSel: new Set(), dlBusy: false };
 
 // ---------------------------------------------------------------- 存取（浏览器本地）
 const ls = {
@@ -169,7 +169,7 @@ async function load() {
 }
 async function refresh() {
   await load();
-  if (!S.current) renderList();
+  if (!S.current) { if ($('dl').hidden) renderList(); else renderDownload(); }      // 在勾选页上点「刷新」就留在勾选页
 }
 
 function el(tag, attrs = {}, ...kids) {
@@ -214,6 +214,7 @@ function setView(v, push = false) {
 function renderList() {
   $('login').hidden = true;
   $('task').hidden = true;
+  $('dl').hidden = true;
   $('list').hidden = false;
   $('top').hidden = false;
   $('who').textContent = `${S.login} · ${S.repo}${S.canPush ? '' : ' · 只读（口令没有写权限，交不了）'}${S.isPrivate ? '' : ' · ⚠ 这个仓库是公开的'}`;
@@ -289,6 +290,84 @@ function renderList() {
   $('fresh').textContent = S.lastRefresh ? `列表每分钟自己刷新（上次 ${new Date(S.lastRefresh).toLocaleTimeString('zh-CN', { hour12: false })}）` : '';
   clearInterval(S.timer);
   S.timer = setInterval(() => { if (!$('list').hidden) refresh().catch(() => {}); }, 60000);
+}
+
+// ---------------------------------------------------------------- 下载文案（12-07 用户：勾几集，把讲稿原文和几版文案下载成一个 MD，和之前整理的抽样文件一个样）
+/** 勾选页：三个领域各一块，每一块按讲稿编号一集一个勾；领域标题旁边的勾是这个领域全选。勾了什么记在 S.dlSel（领域|编号），换页回来还在 */
+function renderDownload() {
+  $('list').hidden = true;
+  $('task').hidden = true;
+  $('dl').hidden = false;
+  const groups = dlGroups(S.tree, S.desk, (S.desk && S.desk.domain_order) || []);
+  const okEps = groups.flatMap((g) => g.eps.filter((e) => !e.missing));
+  const live = new Set(okEps.map((e) => e.key));
+  for (const k of [...S.dlSel]) if (!live.has(k)) S.dlSel.delete(k);       // 台上没了的、下不了的不留着
+  const body = $('dlbody');
+  body.textContent = '';
+  if (!groups.length) body.append(el('p', { class: 'sub' }, '台上还没有三选一的稿子'));
+  for (const g of groups) {
+    const can = g.eps.filter((e) => !e.missing);
+    const all = el('input', { type: 'checkbox', 'data-dom': g.domain, disabled: !can.length });
+    all.checked = can.length > 0 && can.every((e) => S.dlSel.has(e.key));
+    all.indeterminate = !all.checked && can.some((e) => S.dlSel.has(e.key));
+    all.addEventListener('change', () => { for (const e of can) all.checked ? S.dlSel.add(e.key) : S.dlSel.delete(e.key); renderDownload(); });
+    const list = el('div', { class: 'dleps' });
+    for (const e of g.eps) {
+      const box = el('input', { type: 'checkbox', value: e.key, disabled: !!e.missing });
+      box.checked = S.dlSel.has(e.key);
+      box.addEventListener('change', () => { box.checked ? S.dlSel.add(e.key) : S.dlSel.delete(e.key); renderDownload(); });
+      list.append(el('label', { class: 'dlep' + (e.missing ? ' off' : ''), title: e.missing ? '这一集还有小集没有文字版，暂时下不了' : e.pids.join('、') },
+        box, el('span', { class: 'dlt' }, el('b', {}, e.episode), ' ', e.title,
+          el('span', { class: 'sub' }, `${e.pids.length} 小集` + (e.writer ? ` · ${e.writer}` : '') + (e.missing ? ' · 文字版还没出' : '')))));
+    }
+    const n = can.filter((e) => S.dlSel.has(e.key)).length;
+    body.append(el('section', { class: 'dldom' },
+      el('label', { class: 'dlall' }, all, el('b', {}, g.domain), el('span', { class: 'sub' }, ` 全选（共 ${g.eps.length} 集${n ? `，选了 ${n} 集` : ''}）`)), list));
+  }
+  const chosen = okEps.filter((e) => S.dlSel.has(e.key));
+  $('dlcount').textContent = chosen.length ? `选了 ${chosen.length} 集（${chosen.reduce((s, e) => s + e.pids.length, 0)} 小集）` : '还没选';
+  $('dlgo').disabled = !chosen.length || S.dlBusy;
+  $('dlclear').disabled = !S.dlSel.size || S.dlBusy;
+}
+
+/** 取勾上的那几集的文字版（tasks/pick/<片子>/text.json，同时取 6 个），拼成 MD，浏览器下载 */
+async function download() {
+  const groups = dlGroups(S.tree, S.desk, (S.desk && S.desk.domain_order) || []);
+  const pids = groups.flatMap((g) => g.eps.filter((e) => S.dlSel.has(e.key) && !e.missing).flatMap((e) => e.pids));
+  if (!pids.length || S.dlBusy) return;
+  S.dlBusy = true;
+  renderDownload();
+  const msg = $('dlmsg');
+  try {
+    const texts = new Array(pids.length);
+    let next = 0;
+    let got = 0;
+    const one = async () => {
+      while (next < pids.length) {
+        const k = next++;
+        texts[k] = await getJson(S.tree.texts[pids[k]]);
+        got++;
+        msg.textContent = `取文字版 ${got} / ${pids.length}…`;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, pids.length) }, one));
+    const now = new Date();
+    const p2 = (x) => String(x).padStart(2, '0');
+    const day = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
+    const md = textsToMarkdown(texts, `${day} ${p2(now.getHours())}:${p2(now.getMinutes())}`);
+    const nEp = new Set(texts.map((t) => `${t.domain}|${t.episode}`)).size;
+    const a = el('a', { href: URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' })), download: `审稿台文案_${day}_${nEp}集.md` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    msg.textContent = `下载好了：${nEp} 集、${pids.length} 小集（在浏览器的下载文件夹里）`;
+  } catch (e) {
+    msg.textContent = '没下成：' + explain(e);
+  } finally {
+    S.dlBusy = false;
+    renderDownload();
+  }
 }
 
 // ---------------------------------------------------------------- 打开一集
@@ -557,6 +636,15 @@ async function start() {
   });
   $('refresh').addEventListener('click', () => refresh().then(() => toast('刷新好了')).catch((e) => toast('刷新不了：' + explain(e), 'bad')));
   $('back').addEventListener('click', () => backToList(true).catch(() => {}));
+  $('dlbtn').addEventListener('click', () => {
+    if (S.current) { S.current = null; freshFrame(''); setView({}); }
+    $('dlmsg').textContent = '';
+    renderDownload();
+    load().then(() => { if (!$('dl').hidden) renderDownload(); }).catch(() => {});      // 先用手上的清单，取到最新的再画一遍
+  });
+  $('dlback').addEventListener('click', () => { if (S.tree) renderList(); });
+  $('dlclear').addEventListener('click', () => { S.dlSel.clear(); renderDownload(); });
+  $('dlgo').addEventListener('click', () => download());
   $('next').addEventListener('click', () => goNext().catch((e) => toast('打不开下一集：' + explain(e), 'bad')));
   $('release').addEventListener('click', () => release());
   $('clear').addEventListener('click', () => clearSubmitted());

@@ -91,3 +91,22 @@ tr.s-done td:first-child b, tr.s-imported td:first-child b { color: var(--sub); 
   #task .taskbar .msg { flex-basis: 100%; order: 9; }
   #tabs .mine { margin-left: 0; flex-basis: 100%; }
 }
+
+/* 下载文案（12-07）：三个领域各一块，一集一个勾；底下固定一栏是选了几集和下载按钮 */
+#dl { max-width: 980px; margin: 0 auto; padding: 16px 16px 90px; }
+#dl .dlhead { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+#dl .dlhead b { font-size: 18px; }
+.dldom { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 12px; margin: 12px 0; }
+.dldom .dlall { display: flex; align-items: center; gap: 8px; font-size: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; cursor: pointer; }
+.dleps { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 2px 18px; }
+.dlep { display: flex; align-items: flex-start; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.dlep:hover { background: var(--raise); }
+.dlep:has(input:checked) { background: #262a1b; }
+.dlep .dlt { min-width: 0; } .dlep b { white-space: nowrap; margin-right: 2px; }
+.dlep .sub { display: block; font-size: 12px; }
+.dlep.off { opacity: .5; cursor: default; }
+.dldom input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); flex: none; margin: 2px 0 0; }
+.dlbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px #0008; }
+.dlbar #dlgo { min-width: 120px; }
+.dlbar button:disabled { opacity: .45; cursor: default; }

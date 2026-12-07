@@ -7,13 +7,14 @@
 <meta name="color-scheme" content="dark">
 <title>科普视频审稿台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="desk.css?v=20261125a">
+<link rel="stylesheet" href="desk.css?v=20261207a">
 </head>
 <body>
 <div id="toast" role="status" hidden></div>
 <header id="top" hidden>
   <b>审稿台</b><span id="who"></span>
   <span class="grow"></span>
+  <button id="dlbtn" type="button" title="勾几集，把讲稿原文和三选一上的几版文案下载成一个 Markdown 文件">下载文案</button>
   <button id="refresh" type="button">刷新</button>
   <button id="logout" type="button" title="把这台电脑上存的口令和草稿清掉；只是想回列表不用点它">退出登录</button>
 </header>
@@ -51,6 +52,21 @@
   <p class="sub">点一行就打开；点「开始」就认领了这一集（别人能看到是你在做）。填到一半关掉也不怕：内容自动存在这台电脑上，再打开接着填。<span id="fresh"></span></p>
 </section>
 
+<section id="dl" hidden>
+  <div class="dlhead">
+    <button id="dlback" type="button">← 回列表</button>
+    <b>下载文案</b>
+  </div>
+  <p class="sub">勾要下载的集：一个讲稿编号算一集，上中下几小集一起下。下载下来是一个 Markdown 文件：每一小集先放讲稿原文，后面接三选一上的几版稿，每一集标了写手。</p>
+  <div id="dlbody"></div>
+  <div class="dlbar">
+    <span id="dlcount"></span>
+    <button id="dlclear" type="button">全不选</button>
+    <button id="dlgo" type="button" class="primary">下载</button>
+    <span id="dlmsg" class="msg"></span>
+  </div>
+</section>
+
 <section id="task" hidden>
   <div class="taskbar">
     <button id="back" type="button">← 回列表</button>
@@ -64,6 +80,6 @@
   <iframe id="frame" title="审稿页面" sandbox="allow-scripts allow-forms allow-popups"></iframe>
 </section>
 
-<script type="module" src="desk.js?v=20261201b"></script>
+<script type="module" src="desk.js?v=20261207a"></script>
 </body>
 </html>
