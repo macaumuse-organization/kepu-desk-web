@@ -5,7 +5,7 @@ import {
   openCount, parseHash, parseTree, payloadOk, resultToShow, rows, sharedPath, stateOfResult, summary, textsToMarkdown,
 } from './core.js?v=20261207a';
 
-const APP = '2026-12-07';
+const APP = '2026-12-08';
 const API = 'https://api.github.com';
 const $ = (id) => document.getElementById(id);
 const S = { repo: '', token: '', login: '', branch: 'main', canPush: false, isPrivate: true, tree: null, desk: null, domain: '', stage: '', mineOnly: false,
@@ -578,6 +578,14 @@ window.addEventListener('message', async (ev) => {
   const rowS = rows(S.tree, S.desk, S.claimInfo, S.login, stage).find((x) => x.pid === pid);
   const lkS = rowS ? lockOf(rowS, S.login, admins()) : S.current.lock;
   if (lkS && lkS.locked) { $('taskmsg').textContent = lockText(lkS); return ack(false, lockText(lkS)); }
+  // 页面在打开以后换了新的（12-08：BIZ-1-40 听评重配了音、推了新页面，旧页面上点的「没问题」照样交了上去，对的是旧配音）：交的是旧的那份，不收
+  const taskNow = (S.tree.tasks[stage] || {})[pid];
+  if (!taskNow || taskNow.pageSha !== S.current.pageSha) {
+    const t = taskNow ? '交不了：这一页在你打开以后换了新的（稿或配音重做过），你看的是旧的那份。点「← 回列表」重新打开这一集，对着新的再看一遍'
+      : '交不了：这一集已经从台上撤下了';
+    $('taskmsg').textContent = t;
+    return ack(false, t);
+  }
   const path = `results/${stage}/${pid}/${S.login}.json`;
   const cur = S.current;
   try {
